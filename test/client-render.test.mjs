@@ -740,6 +740,47 @@ test('渲染冒烟：两个显示开关都关 → 无 A/C 区、bars 返回 null
   }
 })
 
+test('渲染冒烟：页脚错误条跟随显示开关（OpenCode 关闭后不再提示它的 Key 失效，v0.9.5）', async () => {
+  const opencodeError = { source: 'opencode', code: 'unauthorized', message: 'OpenCode API Key 已失效或被拒绝（HTTP 401）：Unauthorized' }
+  const balanceError = { source: 'balance', code: 'rate-limit', message: 'Ollama 官方接口限流中' }
+  const tokenError = { source: 'tokens', code: 'internal', message: '枚举 DSH 会话失败' }
+
+  // 默认两个开关都开 → 三类错误都在页脚
+  const shown = makeFixtureSnapshot()
+  shown.errors = [opencodeError, balanceError, tokenError]
+  const shownText = collectText((await loadAndRender(shown)).main).join(' ')
+  assert.match(shownText, /Key 无效或已过期/, '默认 OpenCode 显示 → 页脚显示它的 Key 错误')
+  assert.match(shownText, /Ollama 官方接口限流中/)
+  assert.match(shownText, /枚举 DSH 会话失败/)
+
+  // 用户截图场景：OpenCode 显示开关关闭 → 页脚不再提示 OpenCode 的 401，其它错误保留
+  const hiddenOc = makeFixtureSnapshot()
+  hiddenOc.visibility = { ollama: true, opencode: false }
+  hiddenOc.errors = [opencodeError, balanceError, tokenError]
+  const hiddenOcText = collectText((await loadAndRender(hiddenOc)).main).join(' ')
+  assert.doesNotMatch(hiddenOcText, /Key 无效或已过期/, 'OpenCode 已关闭 → 不显示它的 Key 失效提示')
+  assert.doesNotMatch(hiddenOcText, /OpenCode API Key 已失效/, 'OpenCode 错误正文不出现')
+  assert.match(hiddenOcText, /Ollama 官方接口限流中/, 'Ollama 仍显示 → 它的错误照常显示')
+  assert.match(hiddenOcText, /枚举 DSH 会话失败/, 'B 区 token 统计错误始终显示')
+
+  // 对称：Ollama 关闭、OpenCode 打开 → 只隐藏 Ollama 的错误
+  const hiddenOllama = makeFixtureSnapshot()
+  hiddenOllama.visibility = { ollama: false, opencode: true }
+  hiddenOllama.errors = [opencodeError, balanceError, tokenError]
+  const hiddenOllamaText = collectText((await loadAndRender(hiddenOllama)).main).join(' ')
+  assert.doesNotMatch(hiddenOllamaText, /Ollama 官方接口限流中/, 'Ollama 已关闭 → 不显示它的限流提示')
+  assert.match(hiddenOllamaText, /Key 无效或已过期/, 'OpenCode 仍显示 → 它的错误照常显示')
+
+  // 两个都关 → 只剩本机统计（B 区）的错误
+  const hiddenBoth = makeFixtureSnapshot()
+  hiddenBoth.visibility = { ollama: false, opencode: false }
+  hiddenBoth.errors = [opencodeError, balanceError, tokenError]
+  const hiddenBothText = collectText((await loadAndRender(hiddenBoth)).main).join(' ')
+  assert.doesNotMatch(hiddenBothText, /Key 无效或已过期/)
+  assert.doesNotMatch(hiddenBothText, /Ollama 官方接口限流中/)
+  assert.match(hiddenBothText, /枚举 DSH 会话失败/)
+})
+
 test('渲染冒烟：点击 Ollama 显示开关 → set-visibility {ollama:false} 并乐观隐藏该区', async () => {
   const snapshot = makeFixtureSnapshot()
   snapshot.visibility = { ollama: true, opencode: true }

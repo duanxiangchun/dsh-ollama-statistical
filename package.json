@@ -1,6 +1,6 @@
 {
   "name": "dsh-ollama-statistical",
-  "version": "0.9.4",
+  "version": "0.9.6",
   "description": "DeepSeek Harness 插件：显示 Ollama Cloud 的 5 小时会话限额、周限额与官方请求量，并显示 OpenCode Go 的滚动 5 小时 / 周 / 月额度与本机 opencode CLI 的 token/费用用量；同时按供应商（provider）分类统计整个 DSH 的 token 用量（今天 / 本周周一开始 / 自定义日期，数据来自本机 DSH 会话日志），提供侧栏独立统计页与侧栏底部常驻横条。Ollama Cloud limits, OpenCode Go rolling/weekly/monthly quotas, local OpenCode CLI token/cost usage, and whole-DSH token usage broken down by provider for DeepSeek Harness, with a dedicated statistics page and persistent sidebar bars.",
   "type": "module",
   "main": "lib/index.js",
@@ -35,14 +35,15 @@
       "inject": [
         "slots",
         "connection",
-        "timer",
         "locale"
       ]
     },
     "compatibility": {
       "dshReleases": {
         "0.2.1-rc.2": "compatible",
-        "0.2.1-rc.3": "compatible"
+        "0.2.1-rc.3": "compatible",
+        "0.3.0-rc.1": "compatible",
+        "0.4.0-rc.1": "compatible"
       },
       "node": ">=20"
     }

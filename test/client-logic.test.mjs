@@ -583,12 +583,17 @@ const T = loaded.exports.__test
 test('client bundle：模块形状与依赖约束', () => {
   assert.equal(typeof loaded.exports.apply, 'function')
   assert.ok(Array.isArray(loaded.exports.inject))
-  for (const service of ['slots', 'connection', 'timer', 'locale']) {
+  for (const service of ['slots', 'connection', 'locale']) {
     assert.ok(loaded.exports.inject.includes(service), 'inject 应包含 ' + service)
   }
+  assert.equal(
+    loaded.exports.inject.includes('timer'),
+    false,
+    'DSH 0.4.0-rc.1 将 timer 更名为 std:timer，inject 不得硬依赖 timer',
+  )
   assert.deepEqual(loaded.requiredModules, ['react'], '只能 require("react")')
   assert.ok(T && typeof T === 'object', '必须暴露 exports.__test')
-  for (const name of ['computeRange', 'boundsOf', 'dayList', 'detectLang', 'interpolate', 'fmtNum', 'fmtPct', 'fmtToken', 'countdownText', 'toneOf', 'clamp', 'num', 'maybeNum', 'DICT_ZH', 'DICT_EN', 'providerKeyFlags', 'providerVisibility', 'opencodeState', 'opencodeWindowRows', 'opencodeBarsRow', 'opencodeLocalSummary', 'opencodeQuotaEstimates']) {
+  for (const name of ['computeRange', 'boundsOf', 'dayList', 'detectLang', 'interpolate', 'fmtNum', 'fmtPct', 'fmtToken', 'countdownText', 'toneOf', 'clamp', 'num', 'maybeNum', 'DICT_ZH', 'DICT_EN', 'providerKeyFlags', 'providerVisibility', 'errorProviderOf', 'visibleErrorEntries', 'opencodeState', 'opencodeWindowRows', 'opencodeBarsRow', 'opencodeLocalSummary', 'opencodeQuotaEstimates']) {
     assert.ok(T[name] !== undefined, '__test 缺少 ' + name)
   }
 })
@@ -1165,6 +1170,83 @@ test('client：providerVisibility 显示开关归一化（v0.9.2，缺字段默�
   const dirty = T.providerVisibility({ visibility: { ollama: 'no', opencode: 0 } })
   assert.equal(dirty.ollama, true, '非布尔值不当作关闭')
   assert.equal(dirty.opencode, true)
+})
+
+test('client：页脚错误条按 provider 显示开关过滤（v0.9.5）', () => {
+  assert.equal(typeof T.errorProviderOf, 'function', '__test 缺少 errorProviderOf')
+  assert.equal(typeof T.visibleErrorEntries, 'function', '__test 缺少 visibleErrorEntries')
+
+  // 来源归类：OpenCode / Ollama / 本机统计（与 provider 无关，始终显示）/ 未知来源兜底显示
+  assert.equal(T.errorProviderOf('opencode'), 'opencode')
+  assert.equal(T.errorProviderOf('opencode-local'), 'opencode')
+  for (const source of ['balance', 'usage24h', 'usage7d', 'usage30d', 'key']) {
+    assert.equal(T.errorProviderOf(source), 'ollama', source + ' 归属 Ollama')
+  }
+  for (const source of ['tokens', 'unknown-source', null, undefined, 42]) {
+    assert.equal(T.errorProviderOf(source), null, String(source) + ' 不属于任何 provider → 始终显示')
+  }
+
+  const errors = [
+    { source: 'opencode', code: 'unauthorized', message: 'OpenCode API Key 已失效或被拒绝（HTTP 401）' },
+    { source: 'opencode-local', code: 'internal', message: '读取本机 opencode.db 失败' },
+    { source: 'balance', code: 'rate-limit', message: 'Ollama 官方接口限流中' },
+    { source: 'usage24h', code: 'network', message: 'offline' },
+    { source: 'tokens', code: 'internal', message: '枚举 DSH 会话失败' },
+  ]
+  const base = {
+    key: { source: 'credentials', masked: '****cWjS' },
+    opencode: { configured: true, key: { source: 'local-cli', masked: 'sk-****U61I' } },
+    visibility: { ollama: true, opencode: true },
+    errors,
+  }
+  // 用 Array.from 在测试 realm 里生成普通数组：visibleErrorEntries 的返回值来自 node:vm 沙箱，
+  // 直接 assert.deepEqual 会因跨 realm 的原型不同而失败。
+  const sourcesOf = (entries) => Array.from(entries, (entry) => entry.source)
+
+  // 两个开关都开：原样全返回（顺序不变、不过滤）
+  assert.deepEqual(sourcesOf(T.visibleErrorEntries(base)), ['opencode', 'opencode-local', 'balance', 'usage24h', 'tokens'])
+
+  // 只关 OpenCode（用户截图场景）：它的 Key / DB 错误不再显示，Ollama 与本机统计错误保留
+  assert.deepEqual(
+    sourcesOf(T.visibleErrorEntries({ ...base, visibility: { ollama: true, opencode: false } })),
+    ['balance', 'usage24h', 'tokens'],
+  )
+
+  // 只关 Ollama：Ollama 错误隐藏，OpenCode 照常
+  assert.deepEqual(
+    sourcesOf(T.visibleErrorEntries({ ...base, visibility: { ollama: false, opencode: true } })),
+    ['opencode', 'opencode-local', 'tokens'],
+  )
+
+  // 两个都关：只剩与本机统计相关的错误
+  assert.deepEqual(
+    sourcesOf(T.visibleErrorEntries({ ...base, visibility: { ollama: false, opencode: false } })),
+    ['tokens'],
+  )
+
+  // provider 未配置（A 区本来就不渲染）→ 残留错误也不显示（Key 被删 / disabled 后的旧错误）
+  assert.deepEqual(sourcesOf(T.visibleErrorEntries({ visibility: { ollama: true, opencode: true }, errors })), ['tokens'])
+
+  // opencode.disabled（插件级「移除 Key」）→ key.source 变 none → OpenCode 错误隐藏
+  assert.deepEqual(
+    sourcesOf(T.visibleErrorEntries({
+      key: { source: 'credentials' },
+      opencode: { disabled: true, configured: false, key: { source: 'none', masked: null } },
+      visibility: { ollama: true, opencode: true },
+      errors: [{ source: 'opencode', code: 'unauthorized', message: 'stale' }],
+    })),
+    [],
+  )
+
+  // 旧 host：缺 visibility / 缺 opencode 字段 → 不崩；已配置 provider 的错误照常显示
+  for (const broken of [null, undefined, {}, { errors: null }]) {
+    assert.equal(T.visibleErrorEntries(broken).length, 0)
+  }
+  assert.deepEqual(
+    sourcesOf(T.visibleErrorEntries({ key: { source: 'env', masked: '****1fdd' }, errors: [{ source: 'balance', code: 'network', message: 'x' }] })),
+    ['balance'],
+    '旧 host 缺 visibility → 已配置的 Ollama 错误默认显示',
+  )
 })
 
 test('client：OpenCode 插件级移除（disabled）识别与默认值（v0.9.1）', () => {

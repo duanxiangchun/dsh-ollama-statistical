@@ -23,7 +23,7 @@
 | --- | --- |
 | **Token 统计（全部供应商）** | **无需 Key，默认显示**：**整个 DSH 的 token 用量，按供应商（provider）分类**：供应商筛选 chips（含各供应商范围合计）、合并/单供应商模型榜；三视图 **今天** / **本周（周一开始 → 今天）** / **自定义日期区间**；**所有指标（总/输入/输出/缓存读写/推理、缓存命中率（有缓存读时才显示）、请求数、活跃天数、会话数、供应商分布、模型榜）都按所选时间范围统计**，多序列趋势图（Input / Output / Cache Read / 缓存命中率，今天按 24 小时、本周与自定义按天，右轴为命中率百分比） |
 | **Key 可选** | Ollama / OpenCode 的 Key **都不是必填项**：不配置时页面只显示本地 token 统计，该 provider 的限额、官方请求量、本机 OpenCode CLI 用量与侧栏行自动隐藏，也不显示「未配置」占位（两个 Key 都没有时限额区整体不渲染）；会自动复用 DSH 凭证 / 环境变量 / CLI 登录，页面头部「配置 Key」可随时补配；已配置后仍可在页面上方的限额区更换 / 清除 Key；OpenCode 还支持「移除 Key」（插件级停用，见下） |
-| **显示开关（Ollama / OpenCode）** | 页头「显示范围」有两个开关（Ollama / OpenCode，默认都开）：可只显示其中一个 provider 的限额、官方请求量、本机 OpenCode CLI 用量与侧栏行；关闭只是**隐藏显示**，**不会删除 Key**，重新打开立即恢复；「Token 统计（全部供应商）」区始终显示全部供应商，不受开关影响。与「移除 Key」不同：开关不改变 Key 的使用状态 |
+| **显示开关（Ollama / OpenCode）** | 页头「显示范围」有两个开关（Ollama / OpenCode，默认都开）：可只显示其中一个 provider 的限额、官方请求量、本机 OpenCode CLI 用量与侧栏行；关闭只是**隐藏显示**，**不会删除 Key**，重新打开立即恢复；「Token 统计（全部供应商）」区始终显示全部供应商，不受开关影响。与「移除 Key」不同：开关不改变 Key 的使用状态。页脚的 Key 错误提示也跟随开关：关闭 OpenCode 后，即使它的 Key 已失效也不会再提示（重新打开立即恢复） |
 | **Ollama 限额** | **配置 Ollama Key 后显示**：Ollama Cloud 的 **5 小时会话限额** 与 **周限额**：已用 / 剩余百分比、进度条、重置倒计时（来自官方 `GET /api/balance`）；周限额另有 **token 额度估算**（用本机 Ollama token 用量 ÷ 已用百分比反推总量/已用/剩余） |
 | **Ollama 官方请求量** | **仅在配置 Ollama Key 后显示**：官方 `GET /api/usage` 的 **今天** / **本周（UTC 周一起）** / **本月（UTC 1 日起）**请求数（含 sparkline；今天/周/月由官方小时/日桶按 UTC 日界重过滤，与官方配额周期一致） |
 | **OpenCode Go 限额** | **配置 OpenCode Key 后显示**：OpenCode Go 订阅的**滚动 5 小时 / 本周 / 本月**额度：已用 / 剩余百分比、进度条、重置倒计时（来自官方 `GET /zen/go/v1/usage`）。官方只提供**已用百分比 + 重置时间**，没有金额或绝对 token；**Zen 按量计费（PAYG）没有官方额度接口**，金额只在 OpenCode 控制台可见。三张卡另显示 **token 估算**（估算总量 / 已用 / 剩余，口径同 Ollama 周卡：本机对应窗口用量 ÷ 官方已用百分比；仅本机 CLI、其它客户端不计、历史不全时偏小，滚动 5h 用最近 5 个本机小时桶近似；**只是估算，不是官方额度**，官方百分比 / 重置时间仍以 API 为准） |
@@ -98,7 +98,9 @@ dsh --profile desktop
 4. OpenCode 默认复用 opencode CLI 登录的 Key；若本机 Key 已过期（页面提示 401 / Key 失效，如 `api_key_expired`），
    到 [OpenCode Console](https://opencode.ai/auth) 重新创建后，在页面的「配置 Key / 更换 Key」粘贴即可；
    有 Go 订阅时显示三个窗口的百分比与重置倒计时；没有订阅或获取失败时显示空态 / 错误提示
-   （保留上次成功数据，点「刷新」重试）；
+   （保留上次成功数据，点「刷新」重试）。页脚的 Key 错误提示只针对当前显示的 provider：
+   暂时不看 OpenCode 时，关闭页头的 OpenCode 显示开关，这条 401 提示就不会再出现在页脚
+   （重新打开开关立即恢复提示，Key 不会被删除或停用）；
 5. 已配置的 provider 仍可在页面上方限额区标题右侧更换 / 清除 Key；
 6. 页头的「显示范围」开关（Ollama / OpenCode，默认都开）可只显示其中一个 provider 的对应区块：关闭只是隐藏该 provider 的
    限额、官方请求量、本机 OpenCode CLI 用量与侧栏行，**不会删除或停用 Key**，重新打开立即恢复；
@@ -161,11 +163,13 @@ dsh --profile desktop
 
 | DSH | 状态 |
 | --- | --- |
-| 0.2.1-rc.3 | ✅ 实测（Node 22.22，Windows，v0.8 OpenCode 限额 / 本机用量；v0.9 Key 可选 / 默认 token 统计；v0.9.1 移除 Key；v0.9.2 显示开关；v0.9.3 本机用量卡片；v0.9.4 额度估算） |
+| 0.4.0-rc.1 | ✅ 适配（v0.9.6 适配 `std:timer` 服务更名、去除顶层 `timer` 硬依赖、`credentials.unset` 凭证移除与 `locale.register` 卸载清理，保持 0.2.x / 0.3.x / 0.4.x 向下兼容） |
+| 0.3.0-rc.1 | ✅ 兼容 |
+| 0.2.1-rc.3 | ✅ 实测（Node 22.22，Windows，v0.8 OpenCode 限额 / 本机用量；v0.9 Key 可选 / 默认 token 统计；v0.9.1 移除 Key；v0.9.2 显示开关；v0.9.3 本机用量卡片；v0.9.4 额度估算；v0.9.5 Key 错误提示跟随显示开关） |
 | 0.2.1-rc.2 | ✅ 实测（Node 22.22，Windows；v0.7 及以前） |
 
 Node `>=20`；**本机 OpenCode CLI 用量需要 Node `>=22.5`**（`node:sqlite`；Node 20 上该区域自动不显示，其余功能正常）。
-DSH `>=0.2.1-rc.1`。依赖的 Host 服务：`webServer`、`timer`、`credentials`、`sessionQuery`。
+DSH `>=0.2.1-rc.1`。依赖的 Host 服务：`webServer`（必需），`std:timer` / `timer`、`credentials`、`sessionQuery`（按需自动检测并兼容回退）。
 
 ## 🛠️ 开发
 

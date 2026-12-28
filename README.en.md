@@ -24,7 +24,7 @@ and OpenCode Go rolling 5-hour / weekly / monthly quotas plus local opencode CLI
 | --- | --- |
 | **Token statistics (all providers)** | **No key required — shown by default**: **whole-DSH token usage grouped by provider**: provider filter chips (with per-provider range totals), merged or per-provider model lists, and three views: **today**, **this week (Monday → today)**, **custom range**. **Every metric (totals, input/output/cached tokens (cache-write/reasoning cards appear only when the provider reports them), requests, active days, sessions, provider shares and model lists) is scoped to the selected range**, plus a multi-series SVG trend chart (Input / Output / Cache Read / cache hit rate with a right-hand percent axis; 24 hourly points for today, daily points for week/custom) |
 | **Optional keys** | Ollama / OpenCode keys are **both optional**: without a key the page shows only local token statistics and hides that provider's limits, official request counts, local OpenCode CLI usage and sidebar row — no “not configured” placeholder either (with neither key the whole limits section is not rendered). Keys are reused automatically from the DSH credential store / environment / CLI login; the header's “Configure keys” button adds them later, and configured providers can still change / clear keys in the limits section at the top of the page; OpenCode also supports “Remove key” (plugin-level disable, see below) |
-| **Display toggles (Ollama / OpenCode)** | “Visibility” toggles in the page header (Ollama / OpenCode, both on by default): show only one provider's limits, official request counts, local OpenCode CLI usage and sidebar row; turning one off only **hides** that provider — it **does not delete the key**, and turning it back on restores the sections immediately; the token statistics (all providers) section always shows every provider and is not affected. Unlike “Remove key”, a toggle never changes whether a key is used |
+| **Display toggles (Ollama / OpenCode)** | “Visibility” toggles in the page header (Ollama / OpenCode, both on by default): show only one provider's limits, official request counts, local OpenCode CLI usage and sidebar row; turning one off only **hides** that provider — it **does not delete the key**, and turning it back on restores the sections immediately; the token statistics (all providers) section always shows every provider and is not affected. Unlike “Remove key”, a toggle never changes whether a key is used. The footer error list follows the same toggles: with OpenCode turned off, an expired OpenCode key is no longer reported there (turn the toggle back on to see it again) |
 | **Ollama limits** | **Shown after configuring an Ollama key**: Ollama Cloud **5-hour session limit** and **weekly limit**: used/remaining percent, progress bar and reset countdown (official `GET /api/balance`) ; the weekly quota is also **estimated in tokens** (local Ollama token usage ÷ official used percent) |
 | **Ollama official request counts** | **Only shown after configuring an Ollama key**: request counts for **today** / **this week (UTC Monday onward)** / **this month (UTC 1st onward)** from the official `GET /api/usage`, with sparklines (day/week/month re-filtered from official hour/day buckets at UTC day boundaries, matching the official quota cycles) |
 | **OpenCode Go limits** | **Shown after configuring an OpenCode key**: OpenCode Go subscription **rolling 5-hour / weekly / monthly** quotas: used/remaining percent, progress bar and reset countdown (official `GET /zen/go/v1/usage`). The official API only returns **used percent + reset time** — no money or absolute token figures; **Zen pay-as-you-go (PAYG) has no official quota API**, so cost is only visible in the OpenCode console. The three cards also show a **token estimate** (estimated total / used / remaining, same basis as the Ollama weekly card: local window usage ÷ official used percent; local CLI only, other clients are not counted, low when history is incomplete, and the rolling 5h window is approximated by the last 5 local hourly buckets; **an estimate only, not the official quota** — official percentages and reset times still come from the API) |
@@ -108,7 +108,9 @@ official request counts and local OpenCode CLI usage appear.
    message such as `api_key_expired`), recreate it in the [OpenCode Console](https://opencode.ai/auth) and paste it via
    “Configure keys / Change key”; with a Go subscription the three quota windows show percentages and reset countdowns;
    without a subscription or on fetch failure an empty / error state explains why (the last successful data is kept;
-   use “Refresh” to retry);
+   use “Refresh” to retry). The footer key-error line only covers providers that are currently displayed: if you are
+   not looking at OpenCode, turn off the OpenCode “Visibility” toggle in the page header and the 401 line disappears
+   (turn it back on to restore it — the key is neither deleted nor disabled);
 5. Configured providers can still change / clear their key from the header of the limits section at the top of the page;
 6. Use the “Visibility” toggles in the page header (Ollama / OpenCode, both on by default) to show only one provider's sections:
    turning one off only hides that provider's limits, official request counts, local OpenCode CLI usage and sidebar row —
@@ -177,11 +179,13 @@ For OpenCode, using “Remove key” on the page disables all of the sources bel
 
 | DSH | Status |
 | --- | --- |
-| 0.2.1-rc.3 | ✅ tested (Node 22.22, Windows, v0.8 OpenCode quotas / local usage; v0.9 optional keys / default token statistics; v0.9.1 remove key; v0.9.2 display toggles; v0.9.3 local-usage cards; v0.9.4 quota estimates) |
+| 0.4.0-rc.1 | ✅ adapted (v0.9.6 adapts to the `std:timer` service rename, removes hard `timer` dependency, uses `credentials.unset` for ref removal, and honors `locale.register` disposers while remaining backward-compatible with 0.2.x / 0.3.x / 0.4.x) |
+| 0.3.0-rc.1 | ✅ compatible |
+| 0.2.1-rc.3 | ✅ tested (Node 22.22, Windows, v0.8 OpenCode quotas / local usage; v0.9 optional keys / default token statistics; v0.9.1 remove key; v0.9.2 display toggles; v0.9.3 local-usage cards; v0.9.4 quota estimates; v0.9.5 key errors follow display toggles) |
 | 0.2.1-rc.2 | ✅ tested (Node 22.22, Windows; v0.7 and earlier) |
 
 Node `>=20`; **local OpenCode CLI usage requires Node `>=22.5`** (`node:sqlite`; on Node 20 that section is hidden and
-everything else works). DSH `>=0.2.1-rc.1`. Host services used: `webServer`, `timer`, `credentials`, `sessionQuery`.
+everything else works). DSH `>=0.2.1-rc.1`. Host services used: `webServer` (required), plus optional `std:timer` / `timer`, `credentials`, and `sessionQuery` (auto-detected with graceful fallbacks).
 
 ## 🛠️ Development
 
